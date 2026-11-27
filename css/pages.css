@@ -1,0 +1,107 @@
+/* Estilos específicos das páginas */
+
+/* ---------- Pastas ---------- */
+.folder-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(148px, 1fr)); gap: var(--s3); }
+.folder-tile {
+  display: grid; justify-items: center; align-content: start; gap: var(--s2);
+  padding: var(--s4) 10px 14px;
+  border: 1px solid transparent; border-radius: 6px; background: transparent;
+  text-align: center; color: var(--ink);
+}
+.folder-tile { transition: background .12s, border-color .12s; }
+.folder-tile .ico { transition: transform .12s; }
+.folder-tile:hover { background: var(--white); border-color: var(--line-strong); }
+.folder-tile:hover .ico { transform: translateY(-2px); }
+.folder-tile:active { background: var(--lavender); }
+.folder-tile__name { font: 500 12.5px/1.4 var(--mono); overflow-wrap: anywhere; }
+.folder-tile__meta { font: 400 11.5px var(--mono); color: var(--ink-3); }
+.folder-tile--new { border: 1px dashed var(--line-strong); color: var(--ink-2); }
+.folder-tile--new .ico:not(.ico--img) { margin: 8px 0 6px; }
+
+.section-title { font: 600 13px var(--mono); text-transform: uppercase; letter-spacing: .06em; color: var(--ink-2); }
+.desk { display: grid; gap: var(--s3); }
+.desk-icons { display: flex; flex-wrap: wrap; gap: var(--s2); }
+.desk-icons .folder-tile { width: 128px; }
+
+/* ---------- Início ---------- */
+.home-grid { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: var(--s5); align-items: start; }
+@media (max-width: 960px) { .home-grid { grid-template-columns: minmax(0, 1fr); } }
+.progress-big { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 12px; }
+.progress-big__n { padding: 0 6px; font: 700 56px/1.05 var(--font); letter-spacing: -.03em; background: linear-gradient(transparent 62%, var(--lavender) 62%); }
+.progress-big__of { font: 400 14px var(--mono); color: var(--ink-3); }
+.recent { display: grid; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: 10px; }
+.recent a { display: block; line-height: 0; }
+.recent img { display: block; width: 100%; height: auto; border: 1px solid var(--line-strong); border-radius: 4px; }
+
+.rows { display: grid; }
+.row { display: flex; align-items: center; gap: var(--s3); padding: 12px var(--s4); border-bottom: 1px solid var(--line); }
+.row:last-child { border-bottom: 0; }
+a.row:hover { background: var(--paper); }
+.row__main { flex: 1; min-width: 0; }
+.row__title { font: 600 14.5px var(--font); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.row__meta { font: 400 12px var(--mono); color: var(--ink-3); }
+
+/* ---------- Wishlist: photocards ---------- */
+.toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s3); padding: var(--s3) var(--s4); border-bottom: 1px solid var(--line); }
+.catalog { display: grid; gap: var(--s5); padding: var(--s5); }
+.group { display: grid; gap: var(--s3); }
+.group-label {
+  display: flex; align-items: center; gap: 10px;
+  padding: 6px 10px; border: 1px solid var(--line-strong); border-radius: 3px;
+  background: var(--paper); font: 500 12.5px var(--mono);
+}
+.group-label__name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.group-label__n { color: var(--ink-3); font-weight: 400; }
+
+.pc-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: var(--s5) var(--s4); align-items: start; }
+.pc { display: grid; gap: var(--s2); min-width: 0; }
+.pc__frame { position: relative; }
+.pc__img {
+  position: relative; display: block; width: 100%; padding: 0; overflow: hidden; line-height: 0;
+  border: 1px solid var(--line-strong); border-radius: 6px; background: var(--paper);
+}
+.pc__img:hover { border-color: var(--ink); }
+.pc__img img { display: block; width: 100%; height: auto; }
+.pc__ph { display: grid; place-items: center; aspect-ratio: 55 / 85; color: var(--ink-3); }
+.pc.is-acquired .pc__img::after { content: ""; position: absolute; inset: 0; background: rgba(248, 247, 242, .62); }
+.pc__check {
+  position: absolute; right: 8px; bottom: 8px; z-index: 2;
+  display: grid; place-items: center; width: 32px; height: 32px; padding: 0;
+  border: 1.5px solid var(--ink); border-radius: 50%; background: var(--white); color: var(--ink-3);
+}
+.pc__check:hover { background: var(--mint); color: var(--mint-ink); }
+.pc.is-acquired .pc__check { background: var(--mint); border-color: var(--mint-ink); color: var(--mint-ink); }
+/* Acessório (holder): sempre centralizado no topo do cartão, sobre a borda superior (30% acima, 70% sobre o photocard); longe do check e do nome */
+/* Caixa quadrada fixa: o enfeite cabe nela sem perder a proporção (itens altos ou largos ficam do mesmo tamanho visual) */
+.pc__holder { position: absolute; top: 0; left: 50%; transform: translate(-50%, -30%); z-index: 2; display: grid; place-items: center; width: clamp(28px, 24%, 40px); aspect-ratio: 1; line-height: 0; pointer-events: none; }
+/* A imagem é posicionada dentro da caixa quadrada para que o MAIOR lado nunca passe dela (itens altos e itens largos), mantendo a proporção */
+.pc__holder img { position: absolute; inset: 0; margin: auto; display: block; max-width: 100%; max-height: 100%; width: auto; height: auto; filter: drop-shadow(0 1px 1px rgba(41, 40, 50, .28)); }
+.pc__cap { display: grid; justify-items: start; gap: 4px; }
+.pc__name {
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden;
+  font: 500 13.5px/1.3 var(--font); overflow-wrap: anywhere;
+}
+.pc.is-acquired .pc__name { color: var(--ink-3); }
+@media (max-width: 640px) {
+  .catalog { padding: var(--s4); }
+  .pc-grid { grid-template-columns: repeat(auto-fill, minmax(128px, 1fr)); gap: var(--s4) var(--s3); }
+}
+
+/* ---------- Minhas CEGs ---------- */
+.legend { padding: 10px var(--s4); border-top: 1px solid var(--line); font: 400 12px var(--mono); color: var(--ink-3); }
+.meta-line { margin-top: 6px; font: 400 13px var(--mono); color: var(--ink-3); }
+.history { list-style: none; padding: 0; display: grid; }
+.history li { display: grid; grid-template-columns: 150px 1fr; gap: var(--s3); padding: 10px var(--s4); border-bottom: 1px solid var(--line); }
+.history li:last-child { border-bottom: 0; }
+.history time { padding-top: 2px; font: 400 12px var(--mono); color: var(--ink-3); }
+@media (max-width: 640px) { .history li { grid-template-columns: 1fr; gap: 2px; } }
+
+/* ---------- Categorias da wishlist ---------- */
+.cat-list { list-style: none; margin: 0; padding: 0; display: grid; border: 1px solid var(--line); background: var(--white); }
+.cat-row { display: flex; align-items: center; gap: var(--s3); padding: 6px 6px 6px var(--s4); border-bottom: 1px solid var(--line); }
+.cat-row:last-child { border-bottom: 0; }
+.cat-row__name { flex: 1; min-width: 0; font: 500 14.5px var(--font); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cat-row__n { font: 400 12px var(--mono); color: var(--ink-3); white-space: nowrap; }
+.cat-add { display: flex; flex-wrap: wrap; gap: var(--s2); }
+.cat-add .input { flex: 1; min-width: 180px; }
+.cat-empty { padding: var(--s3) 0; color: var(--ink-2); }

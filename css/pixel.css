@@ -1,0 +1,159 @@
+/* pixel.css — acabamento pixel art (Etapas 3 e 4). Só usa as cores já definidas em tokens.css.
+   Técnica: cantos "escada" de 2px feitos com box-shadow (sem border-radius) + bisel interno + sombra seca. */
+:root {
+  --px-line: rgba(75, 67, 126, .36);   /* lavanda escuro da paleta, translúcido: contorno leve */
+  --px-shadow: rgba(75, 67, 126, .10);
+}
+
+/* ---------- Botões: contorno escada, bisel e "afundar" ao clicar ---------- */
+.btn {
+  --o: var(--px-line);
+  border: 0; border-radius: 0; margin: 2px;
+  box-shadow: 0 -2px 0 0 var(--o), 0 2px 0 0 var(--o), -2px 0 0 0 var(--o), 2px 0 0 0 var(--o),
+    inset 0 -2px 0 rgba(41, 40, 50, .08), inset 0 2px 0 rgba(255, 255, 255, .8);
+  transition: background .1s;
+}
+.btn:hover { background: var(--paper); }
+.btn:active { transform: translateY(2px); box-shadow: 0 -2px 0 0 var(--o), 0 2px 0 0 var(--o), -2px 0 0 0 var(--o), 2px 0 0 0 var(--o), inset 0 2px 0 rgba(41, 40, 50, .13); }
+.btn:disabled, .btn[aria-disabled="true"] { opacity: .5; cursor: not-allowed; transform: none; background: var(--gray); }
+.btn--primary { --o: var(--ink); background: var(--ink); box-shadow: 0 -2px 0 0 var(--o), 0 2px 0 0 var(--o), -2px 0 0 0 var(--o), 2px 0 0 0 var(--o), inset 0 -2px 0 rgba(0, 0, 0, .25), inset 0 2px 0 rgba(255, 255, 255, .2); }
+.btn--primary:hover { background: #43444f; }
+.btn--primary:active { box-shadow: 0 -2px 0 0 var(--o), 0 2px 0 0 var(--o), -2px 0 0 0 var(--o), 2px 0 0 0 var(--o), inset 0 2px 0 rgba(0, 0, 0, .25); }
+.btn--soft { background: var(--lavender); }
+.btn--soft:hover { background: #d0cae9; }
+.btn--danger { --o: rgba(138, 63, 85, .42); }
+.btn--danger:hover { background: var(--rose); }
+.btn--danger-solid { --o: var(--rose-ink); background: var(--rose-ink); }
+.btn--danger-solid:hover { background: #733348; }
+.btn:focus-visible { outline: 2px solid var(--lavender-ink); outline-offset: 4px; }
+.icon-btn { border: 0; border-radius: 0; margin: 2px; }
+.icon-btn:hover { background: var(--white); box-shadow: 0 -2px 0 0 var(--px-line), 0 2px 0 0 var(--px-line), -2px 0 0 0 var(--px-line), 2px 0 0 0 var(--px-line); }
+
+/* ---------- Janelas ---------- */
+.window {
+  border: 0; border-radius: 0; margin: 2px;
+  box-shadow: 0 -2px 0 0 var(--px-line), 0 2px 0 0 var(--px-line), -2px 0 0 0 var(--px-line), 2px 0 0 0 var(--px-line),
+    4px 4px 0 0 var(--px-shadow);
+}
+.window__bar { border-bottom: 2px solid var(--px-line); box-shadow: inset 0 2px 0 rgba(255, 255, 255, .7); }
+.dots i { width: 8px; height: 8px; margin: 1px; border: 0; border-radius: 0; box-shadow: 0 -1px 0 0 var(--px-line), 0 1px 0 0 var(--px-line), -1px 0 0 0 var(--px-line), 1px 0 0 0 var(--px-line); }
+.window__status { border-top-width: 2px; }
+
+/* ---------- Campos ---------- */
+.input, .select {
+  border: 2px solid var(--line-strong); border-radius: 0;
+  box-shadow: inset 2px 2px 0 rgba(41, 40, 50, .07);
+}
+.input:hover, .select:hover { border-color: var(--px-line); }
+.input:focus-visible, .select:focus-visible { outline: 0; border-color: var(--px-line); box-shadow: inset 2px 2px 0 rgba(41, 40, 50, .07), 0 0 0 2px var(--lavender); }
+
+/* ---------- Etiquetas e marcadores com cantos escada ---------- */
+.tag { border-radius: 0; clip-path: polygon(2px 0, calc(100% - 2px) 0, 100% 2px, 100% calc(100% - 2px), calc(100% - 2px) 100%, 2px 100%, 0 calc(100% - 2px), 0 2px); }
+.pip { border-width: 2px; border-radius: 0; }
+.pc__check { border-radius: 0; clip-path: polygon(4px 0, calc(100% - 4px) 0, 100% 4px, 100% calc(100% - 4px), calc(100% - 4px) 100%, 4px 100%, 0 calc(100% - 4px), 0 4px); border: 0; box-shadow: none; }
+.pc__check { background: var(--ink-3); }
+.pc__check::before { content: ""; position: absolute; inset: 2px; z-index: -1; background: var(--white); clip-path: inherit; }
+.pc__check { isolation: isolate; }
+.pc.is-acquired .pc__check { background: var(--mint-ink); }
+.pc.is-acquired .pc__check::before { background: var(--mint); }
+.pc__check:hover::before { background: var(--mint); }
+
+/* ---------- Barra de progresso segmentada ---------- */
+.meter { gap: 3px; padding: 4px; border: 0; border-radius: 0; background: var(--paper);
+  box-shadow: 0 -2px 0 0 var(--px-line), 0 2px 0 0 var(--px-line), -2px 0 0 0 var(--px-line), 2px 0 0 0 var(--px-line); }
+.meter i { height: 16px; border-radius: 0; background: var(--gray); box-shadow: inset 0 0 0 1px var(--line-strong); }
+.meter i.is-on { background: var(--lavender); box-shadow: inset 0 0 0 1px var(--px-line), inset 0 -3px 0 rgba(75, 67, 126, .25), inset 0 2px 0 rgba(255, 255, 255, .6); }
+
+/* ---------- Pastas e navegação ---------- */
+.folder-tile, .nav__item, .tree__item, .tabbar a {
+  border-radius: 0; clip-path: polygon(3px 0, calc(100% - 3px) 0, 100% 3px, 100% calc(100% - 3px), calc(100% - 3px) 100%, 3px 100%, 0 calc(100% - 3px), 0 3px);
+}
+.nav__item[aria-current="page"] { border-width: 2px; border-color: var(--px-line); }
+.folder-tile:hover { border-color: var(--px-line); border-width: 2px; padding: calc(var(--s4) - 1px) 9px 13px; }
+.folder-tile--new { border-style: dashed; }
+.notice { border-radius: 0; border: 2px dashed var(--line-strong); }
+
+/* ---------- Modal e toast ---------- */
+@media (min-width: 641px) {
+  dialog.modal { border: 0; border-radius: 0; box-shadow: 0 -2px 0 0 var(--px-line), 0 2px 0 0 var(--px-line), -2px 0 0 0 var(--px-line), 2px 0 0 0 var(--px-line), 6px 6px 0 0 var(--px-shadow); }
+}
+.modal__footer { border-top: 2px solid var(--px-line); }
+.toast { border-radius: 0; box-shadow: 0 -2px 0 0 var(--ink), 0 2px 0 0 var(--ink), -2px 0 0 0 var(--ink), 2px 0 0 0 var(--ink), inset 0 2px 0 rgba(255, 255, 255, .18); }
+
+/* ---------- Chips, abas, seletor, faixas de grupo ---------- */
+.chip, .group-label, .segmented, .holder-pick, .holder-pick__opt > span, .recent img, .tab, .holder-preview {
+  border-radius: 0;
+}
+.chip, .group-label {
+  clip-path: polygon(3px 0, calc(100% - 3px) 0, 100% 3px, 100% calc(100% - 3px), calc(100% - 3px) 100%, 3px 100%, 0 calc(100% - 3px), 0 3px);
+}
+.chip { border-width: 2px; }
+.segmented { border-width: 2px; }
+.pc__img { border-radius: 0; }
+.field-preview, .photo-prev { border-radius: 0; }
+
+/* ---------- Estado vazio: coraçãozinho pixel (único detalhe decorativo) ---------- */
+.empty::before {
+  content: ""; display: block; width: 3px; height: 3px; margin: 0 24px 24px 0;
+  box-shadow:
+    3px 0px 0 0 var(--rose-ink),
+    6px 0px 0 0 var(--rose-ink),
+    9px 0px 0 0 var(--rose-ink),
+    15px 0px 0 0 var(--rose-ink),
+    18px 0px 0 0 var(--rose-ink),
+    21px 0px 0 0 var(--rose-ink),
+    0px 3px 0 0 var(--rose-ink),
+    3px 3px 0 0 var(--rose),
+    6px 3px 0 0 var(--rose),
+    9px 3px 0 0 var(--rose),
+    12px 3px 0 0 var(--rose-ink),
+    15px 3px 0 0 var(--rose),
+    18px 3px 0 0 var(--rose),
+    21px 3px 0 0 var(--rose),
+    24px 3px 0 0 var(--rose-ink),
+    0px 6px 0 0 var(--rose-ink),
+    3px 6px 0 0 var(--white),
+    6px 6px 0 0 var(--rose),
+    9px 6px 0 0 var(--rose),
+    12px 6px 0 0 var(--rose),
+    15px 6px 0 0 var(--rose),
+    18px 6px 0 0 var(--rose),
+    21px 6px 0 0 var(--rose),
+    24px 6px 0 0 var(--rose-ink),
+    0px 9px 0 0 var(--rose-ink),
+    3px 9px 0 0 var(--rose),
+    6px 9px 0 0 var(--rose),
+    9px 9px 0 0 var(--rose),
+    12px 9px 0 0 var(--rose),
+    15px 9px 0 0 var(--rose),
+    18px 9px 0 0 var(--rose),
+    21px 9px 0 0 var(--rose),
+    24px 9px 0 0 var(--rose-ink),
+    3px 12px 0 0 var(--rose-ink),
+    6px 12px 0 0 var(--rose),
+    9px 12px 0 0 var(--rose),
+    12px 12px 0 0 var(--rose),
+    15px 12px 0 0 var(--rose),
+    18px 12px 0 0 var(--rose),
+    21px 12px 0 0 var(--rose-ink),
+    6px 15px 0 0 var(--rose-ink),
+    9px 15px 0 0 var(--rose),
+    12px 15px 0 0 var(--rose),
+    15px 15px 0 0 var(--rose),
+    18px 15px 0 0 var(--rose-ink),
+    9px 18px 0 0 var(--rose-ink),
+    12px 18px 0 0 var(--rose),
+    15px 18px 0 0 var(--rose-ink),
+    12px 21px 0 0 var(--rose-ink);
+}
+
+@media (prefers-reduced-motion: reduce) { .btn:active { transform: none; } }
+
+/* ---------- Etapa 4: microinteração discreta nos ícones (1 passo de pixel) ---------- */
+.nav__item .ico, .tree__item .ico, .tabbar a .ico { transition: transform .1s steps(2); }
+.nav__item:hover .ico, .tree__item:hover .ico { transform: translateY(-1px); }
+.btn { transition: background .1s, transform .06s; }
+@media (prefers-reduced-motion: reduce) {
+  .nav__item .ico, .tree__item .ico, .btn { transition: none; }
+  .nav__item:hover .ico, .tree__item:hover .ico { transform: none; }
+}

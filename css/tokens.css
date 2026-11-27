@@ -1,0 +1,54 @@
+/* colector — tokens de design */
+:root {
+  /* Neutros */
+  --paper: #F7F3E8;       /* creme */
+  --white: #FFFFFF;
+  --ink: #292832;      /* grafite */
+  --gray: #E8E5E1;      /* cinza quente (barras das janelas) */
+
+  /* Destaques (usar em áreas pequenas: etiquetas, indicadores, seleção) */
+  --lavender: #DCD5F5;
+  --rose: #E9C9D8;
+  --butter: #F3E8B9;
+  --mint: #DCEADF;
+
+  /* Tons escuros derivados dos destaques, só para texto/borda com contraste */
+  --lavender-ink: #4B437E;
+  --rose-ink: #8A3F55;
+  --butter-ink: #6B571A;
+  --mint-ink: #35624A;
+
+  /* Texto e linhas derivados do grafite */
+  --ink-2: rgba(41, 40, 50, .80);
+  --ink-3: rgba(41, 40, 50, .64);
+  --line: rgba(41, 40, 50, .14);
+  --line-strong: rgba(41, 40, 50, .34);
+
+  /* Tipografia */
+  --font: 'DM Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --mono: 'IBM Plex Mono', ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
+
+  /* Formas */
+  --r-win: 8px;
+  --r-btn: 4px;
+  --r-tag: 3px;
+  --shadow-win: 2px 2px 0 rgba(41, 40, 50, .10);
+
+  /* Escala de espaçamento (4px) */
+  --s1: 4px;
+  --s2: 8px;
+  --s3: 12px;
+  --s4: 16px;
+  --s5: 24px;
+  --s6: 32px;
+  --s7: 48px;
+
+  /* Layout */
+  --topbar-h: 48px;
+  --sidebar-w: 244px;
+
+  /* Elementos gráficos (PNGs em assets/img) */
+  --texture: url(../assets/img/textura-fundo.png);   /* bloco de 28x28 que se repete */
+  --texture-size: 20px;                               /* pontos mais próximos e delicados */
+  --veil: rgba(247, 243, 232, .5);                    /* véu da cor do papel: reduz o contraste dos pontos */
+}
