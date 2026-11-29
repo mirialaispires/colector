@@ -187,7 +187,11 @@
 
   /* ---------- Página: lista de compras ---------- */
   PDC.pages.cegs = function () {
-    const list = [...Store.state().cegs].sort((a, b) => b.updatedAt - a.updatedAt);
+    /* Concluídas vão para o fim; o histórico preserva a data da última conclusão sem alterar dados existentes. */
+    const isDone = (c) => !Store.nextPending(c);
+    const doneAt = (c) => c.history.reduce((m, e) => (/marcada como concluída$/.test(e.text) && e.at > m ? e.at : m), 0) || c.updatedAt;
+    const list = [...Store.state().cegs].sort((a, b) =>
+      (isDone(a) - isDone(b)) || (isDone(a) ? doneAt(b) - doneAt(a) : b.updatedAt - a.updatedAt));
     const newBtn = h('button', { class: 'btn btn--primary', type: 'button', onclick: () => openCegForm() }, icon('plus', 16), 'Nova compra');
     const expBtn = h('button', { class: 'btn', type: 'button', onclick: exportExcel }, icon('download', 16), 'Exportar para Excel');
 

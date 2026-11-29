@@ -278,4 +278,4 @@ const server = http.createServer(async (req, res) => {
 if (require.main === module) {
   server.listen(PORT, () => console.log('colector em http://localhost:' + PORT + '  (dados em ' + DATA_DIR + ')'));
 }
-module.exports = { server, db };
+module.exports = { server, db, hashPassword };

@@ -5,7 +5,7 @@ Organizador pessoal de photocards de K-pop e de compras por CEG. Front-end em HT
 ## Funcionalidades
 
 - Organize photocards por idol, com categorias, prioridades, fotos, acessórios e estado de aquisição.
-- Acompanhe compras por CEG, incluindo etapas, parcelas e histórico.
+- Acompanhe compras por CEG, incluindo etapas, parcelas e histórico. CEGs ativas aparecem primeiro; entre as concluídas, a finalização mais recente aparece antes.
 - Use uma wishlist local ou crie uma conta para sincronizar os dados entre dispositivos.
 - Exporte dados para `.xlsx` sem bibliotecas de terceiros.
 
