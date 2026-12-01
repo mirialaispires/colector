@@ -8,25 +8,33 @@ const crypto = require('node:crypto');
 const { spawn } = require('node:child_process');
 const { DatabaseSync } = require('node:sqlite');
 const nodemailer = require('nodemailer');
+const { isProductionEnvironment, resolveDataDir, resolveDatabasePath } = require('./database-path');
 
 const ROOT = path.resolve(__dirname, '..');
 const PORT = Number(process.env.PORT) || 3000;
-const DATA_DIR = path.resolve(process.env.DATA_DIR || path.join(ROOT, 'data'));
-const DB_PATH = path.join(DATA_DIR, 'colector.db');
+const DATA_DIR = resolveDataDir(process.env, ROOT);
+const DB_PATH = resolveDatabasePath(process.env, ROOT);
 const SESSION_DAYS = 30;
 const MAX_BODY = 25 * 1024 * 1024; // photocards guardam a foto dentro do JSON
 const PASSWORD_RESET_MS = 30 * 60 * 1000;
-const PRODUCTION = process.env.NODE_ENV === 'production' || Boolean(process.env.RAILWAY_ENVIRONMENT);
+const PRODUCTION = isProductionEnvironment(process.env);
 
-if (PRODUCTION && process.env.ALLOW_EMPTY_DATABASE !== '1' && !fs.existsSync(DB_PATH)) {
-  throw new Error('Production database file is missing; refusing to initialize a new database.');
+if (PRODUCTION) {
+  if (!fs.existsSync(DATA_DIR) || !fs.statSync(DATA_DIR).isDirectory()) {
+    throw new Error('Production DATA_DIR is unavailable; refusing to create a database outside the mounted volume.');
+  }
+} else {
+  fs.mkdirSync(DATA_DIR, { recursive: true });
 }
 if (process.env.BACKUP_AUTOMATION_ENABLED === '1' && process.env.COLECTOR_BACKUP_STARTUP_VERIFIED !== '1') {
   throw new Error('Backup automation requires the npm start pre-start backup to succeed.');
 }
-fs.mkdirSync(DATA_DIR, { recursive: true });
+const databaseAlreadyExists = fs.existsSync(DB_PATH);
+if (databaseAlreadyExists && !fs.statSync(DB_PATH).isFile()) {
+  throw new Error('The configured SQLite database path is not a file.');
+}
 const db = new DatabaseSync(DB_PATH);
-if (PRODUCTION && process.env.ALLOW_EMPTY_DATABASE !== '1') {
+if (PRODUCTION && databaseAlreadyExists && process.env.ALLOW_EMPTY_DATABASE !== '1') {
   const requiredTables = ['users', 'sessions', 'user_meta', 'idols', 'cards', 'cegs'];
   const existingTables = db.prepare(
     "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'"

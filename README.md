@@ -34,10 +34,10 @@ O Collector funciona sem credenciais externas. As opções abaixo são variávei
 | Variável | Padrão | Descrição |
 |---|---|---|
 | `PORT` | `3000` | Porta HTTP do servidor. |
-| `DATA_DIR` | `./data` | Pasta do banco SQLite. Em hospedagem, configure-a para um volume persistente. |
+| `DATA_DIR` | `./data` | Pasta do banco SQLite. Em produção, configure um caminho absoluto para o volume persistente; a pasta precisa existir antes da inicialização. |
 | `COOKIE_SECURE` | automático | Defina `1` para exigir cookies HTTPS; também é ativado automaticamente quando o proxy informa HTTPS. |
-| `NODE_ENV` | — | Use `production` na hospedagem; o servidor recusa inicializar um banco ausente ou sem as tabelas centrais. |
-| `ALLOW_EMPTY_DATABASE` | `0` | Opt-in temporário (`1`) apenas para inicializar intencionalmente uma instalação nova. Remova depois. |
+| `NODE_ENV` | — | Use `production` na hospedagem; o servidor exige um `DATA_DIR` absoluto e existente, e recusa um banco existente sem as tabelas centrais. |
+| `ALLOW_EMPTY_DATABASE` | `0` | Opt-in temporário (`1`) para inicializar intencionalmente um arquivo SQLite existente mas vazio/incompleto. Remova depois. |
 
 Em PowerShell, por exemplo: `$env:PORT=3000; npm start`. Em macOS/Linux: `PORT=3000 npm start`. Em produção, use HTTPS e não publique nem versione o banco de dados ou arquivos de ambiente.
 
@@ -45,7 +45,7 @@ Em PowerShell, por exemplo: `$env:PORT=3000; npm start`. Em macOS/Linux: `PORT=3
 
 Cada pessoa cria uma conta (e-mail + senha). Wishlist, photocards (com acessório) e compras ficam no banco do servidor, ligados à conta, e aparecem em qualquer dispositivo em que ela entrar.
 
-- **Banco:** `data/colector.db` (SQLite). Tabelas: `users`, `sessions`, `user_meta`, `idols`, `cards`, `cegs`, todas separadas por usuário. Use o comando de backup consistente abaixo; não copie o arquivo SQLite ativo nem seus arquivos WAL/SHM manualmente.
+- **Banco:** `data/colector.db` (SQLite). Tabelas: `users`, `sessions`, `user_meta`, `idols`, `cards`, `cegs`, todas separadas por usuário. Em produção, se o arquivo ainda não existir, o servidor cria o esquema nesse `DATA_DIR` já existente; não cria a pasta nem usa um caminho alternativo. Bancos existentes sem as tabelas centrais continuam sendo recusados. Use o comando de backup consistente abaixo; não copie o arquivo SQLite ativo nem seus arquivos WAL/SHM manualmente.
 - **Segurança:** senhas só com hash (scrypt + sal); sessão por cookie HttpOnly/SameSite (30 dias), guardada só como hash; limite de tentativas de login; verificação de origem nas gravações; pasta `server/` e `data/` nunca são servidas.
 - **Recuperação de senha:** tokens aleatórios de uso único, armazenados como hash e válidos por 30 minutos. A tabela `password_reset_tokens` é criada de forma aditiva (`CREATE TABLE IF NOT EXISTS`); a redefinição mantém scrypt e encerra as sessões da conta.
 - **E-mail:** configure `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM` e `APP_BASE_URL` nas variáveis de ambiente da hospedagem, usando os dados SMTP fornecidos pelo serviço de e-mail. `APP_BASE_URL` deve ser a URL HTTPS pública do site (HTTP só é aceito para localhost). A porta 465 usa TLS direto; outras portas exigem STARTTLS, exceto SMTP em loopback local. Sem essas variáveis, o servidor inicia normalmente, mas a recuperação fica indisponível.
@@ -89,12 +89,12 @@ npm run backup -- restore --s3-key colector/<id>/colector-<id>.sqlite --to <novo
 
 ### Ativação segura no Railway
 
-1. Confirme no painel Railway qual volume persistente está realmente anexado ao serviço e qual é seu ponto de montagem. Configure `DATA_DIR` para esse caminho. Não presuma que o diretório do código é persistente.
+1. Confirme no painel Railway qual volume persistente está realmente anexado ao serviço e qual é seu ponto de montagem. Configure `DATA_DIR` com o caminho absoluto desse ponto (por exemplo, `/data`). O diretório precisa existir antes da inicialização; sem ele, o serviço falha em vez de criar dados no sistema de arquivos do deploy.
 2. Configure `BACKUP_DIR` em uma pasta do volume persistente, fora do diretório de deploy (por exemplo, uma subpasta dedicada do ponto de montagem). Confirme espaço livre e permissões.
 3. Crie o bucket S3-compatível fora do Railway. Configure criptografia em repouso, controle de acesso restrito, versionamento se disponível e política de retenção que mantenha pelo menos 30 cópias diárias. A aplicação não apaga objetos. Conceda somente permissões necessárias de listar, gravar e ler; não conceda exclusão.
 4. Cadastre as variáveis acima diretamente no painel da hospedagem. Não as inclua no Git, em `.env` publicado ou no frontend.
 5. Com `BACKUP_AUTOMATION_ENABLED=0`, execute um backup manual no mesmo contexto do serviço que tem acesso ao volume. Verifique a cópia local e a cópia S3; restaure uma cópia para um caminho temporário fora de `DATA_DIR` e valide-a sem apontar o serviço para ela.
-6. Configure o comando de inicialização do serviço para `npm start`. Só então defina `BACKUP_AUTOMATION_ENABLED=1`. Cada inicialização fará backup local e externo antes de iniciar o servidor; se o backup ou a verificação remota falhar, o processo novo não inicia. O agendamento diário roda às 02:00 UTC; em caso de falha, preserva a cópia local e tenta novamente no próximo horário diário.
+6. Configure o comando de inicialização do serviço para `npm start`. Só então defina `BACKUP_AUTOMATION_ENABLED=1`. Se já houver um banco, cada inicialização fará backup local e externo antes de iniciar o servidor; se ainda não houver arquivo SQLite no volume vazio, o backup prévio é pulado e o esquema é inicializado no próprio volume. Se o backup de um banco existente ou a verificação remota falhar, o processo novo não inicia. O agendamento diário roda às 02:00 UTC; em caso de falha, preserva a cópia local e tenta novamente no próximo horário diário.
 7. Mantenha uma única réplica do serviço com SQLite. Confirme no painel que o volume e o bucket são persistentes e faça uma restauração isolada de teste antes de considerar a automação operacional.
 
 O backup diário é executado pelo processo do servidor; portanto, depende de a instância estar ativa e de o volume persistente e o bucket estarem acessíveis. Os arquivos não são removidos automaticamente, logo é necessário monitorar o espaço do volume e a política de retenção do bucket. Alterações estruturais futuras devem manter o backup pré-inicialização; migrations destrutivas exigem autorização explícita e não devem ser executadas automaticamente no startup. O banco e o código têm ciclos separados: o ZIP do código não contém o SQLite nem arquivos de ambiente.

@@ -14,6 +14,7 @@ const {
   S3Client
 } = require('@aws-sdk/client-s3');
 const { Upload } = require('@aws-sdk/lib-storage');
+const { resolveDataDir, resolveDatabasePath } = require('../server/database-path');
 
 const CORE_TABLES = ['users', 'sessions', 'user_meta', 'idols', 'cards', 'cegs'];
 const BACKUP_PREFIX = 'colector';
@@ -38,8 +39,8 @@ function isWithin(parent, candidate) {
 
 function resolvePaths(env, rootDir) {
   const root = path.resolve(rootDir);
-  const dataDir = path.resolve(env.DATA_DIR || path.join(root, 'data'));
-  const databasePath = path.join(dataDir, 'colector.db');
+  const dataDir = resolveDataDir(env, root);
+  const databasePath = resolveDatabasePath(env, root);
   if (!env.BACKUP_DIR) throw new Error('BACKUP_DIR must point to a persistent directory outside the deployed source directory.');
   const backupDir = path.resolve(env.BACKUP_DIR);
   if (isWithin(root, backupDir)) throw new Error('BACKUP_DIR must be outside the deployed source directory.');

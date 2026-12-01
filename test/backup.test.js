@@ -14,6 +14,7 @@ const {
   CORE_TABLES,
   createLocalBackup,
   restoreToStaging,
+  resolvePaths,
   uploadBackup,
   validateDatabase,
   verifyLocalBackup
@@ -40,14 +41,20 @@ function makeTempProject() {
     PRAGMA foreign_keys = ON;
     CREATE TABLE users (id INTEGER PRIMARY KEY AUTOINCREMENT, email TEXT NOT NULL UNIQUE, pass_hash TEXT NOT NULL, created_at INTEGER NOT NULL);
     CREATE TABLE sessions (id TEXT PRIMARY KEY, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, expires_at INTEGER NOT NULL);
-    CREATE TABLE user_meta (user_id INTEGER PRIMARY KEY REFERENCES users(id), meta TEXT);
+    CREATE TABLE user_meta (user_id INTEGER PRIMARY KEY REFERENCES users(id), rev INTEGER NOT NULL DEFAULT 0, meta TEXT NOT NULL DEFAULT '{}');
     CREATE TABLE idols (user_id INTEGER, id TEXT, data TEXT, PRIMARY KEY(user_id, id));
     CREATE TABLE cards (user_id INTEGER, id TEXT, idol_id TEXT, data TEXT, PRIMARY KEY(user_id, id));
     CREATE TABLE cegs (user_id INTEGER, id TEXT, data TEXT, PRIMARY KEY(user_id, id));
-    CREATE TABLE password_reset_tokens (id INTEGER PRIMARY KEY, user_id INTEGER REFERENCES users(id));
+    CREATE TABLE password_reset_tokens (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      token_hash TEXT NOT NULL UNIQUE,
+      expires_at INTEGER NOT NULL,
+      created_at INTEGER NOT NULL
+    );
     INSERT INTO users VALUES (1, 'person@example.test', 'test-scrypt-hash', 1700000000);
     INSERT INTO sessions VALUES ('session-hash-fixture', 1, 2000000000);
-    INSERT INTO user_meta VALUES (1, '{}');
+    INSERT INTO user_meta VALUES (1, 0, '{}');
     INSERT INTO cegs VALUES (1, 'ceg-1', '{"name":"test"}');
   `);
   db.close();
@@ -62,11 +69,24 @@ function makeTempProject() {
 }
 
 function cleanTemp(project) {
-  fs.rmSync(project.base, { recursive: true, force: true });
+  fs.rmSync(project.base, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+}
+
+function cleanTempDirectory(directory) {
+  fs.rmSync(directory, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 }
 
 function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+async function stopChild(child, exited) {
+  if (child.exitCode !== null || child.signalCode !== null) return true;
+  child.kill('SIGTERM');
+  const stopped = await Promise.race([exited.then(() => true), sleep(5000).then(() => false)]);
+  if (stopped) return true;
+  child.kill('SIGKILL');
+  return Promise.race([exited.then(() => true), sleep(1000).then(() => false)]);
 }
 
 async function availablePort() {
@@ -108,6 +128,13 @@ function zipEntryNames(buffer) {
 async function createBackup(project) {
   return createLocalBackup({ rootDir: project.root, env: project.env });
 }
+
+test('production backup path resolution requires DATA_DIR instead of falling back to project data', () => {
+  assert.throws(() => resolvePaths({
+    NODE_ENV: 'production',
+    BACKUP_DIR: path.join(os.tmpdir(), 'colector-backups')
+  }, PROJECT_ROOT), /Production DATA_DIR must be an absolute persistent-volume path/);
+});
 
 function startS3Mock(options = {}) {
   const objects = new Map();
@@ -291,7 +318,7 @@ test('uploads are read back and checked, and restore only creates a new staging 
   }
 });
 
-test('production startup refuses to create a database at a missing path', () => {
+test('production startup refuses to create the configured data directory when it is missing', () => {
   const base = fs.mkdtempSync(path.join(os.tmpdir(), 'colector-start-guard-'));
   const dataDir = path.join(base, 'missing-data');
   try {
@@ -302,10 +329,11 @@ test('production startup refuses to create a database at a missing path', () => 
       timeout: 10000
     });
     assert.notEqual(result.status, 0);
-    assert.match(result.stderr, /database file is missing/);
+    assert.match(result.stderr, /DATA_DIR is unavailable/);
     assert.ok(!fs.existsSync(path.join(dataDir, 'colector.db')));
+    assert.ok(!fs.existsSync(dataDir));
   } finally {
-    fs.rmSync(base, { recursive: true, force: true });
+    cleanTempDirectory(base);
   }
 });
 
@@ -329,7 +357,95 @@ test('production startup refuses an existing empty SQLite file before schema ini
     ).all(), []);
     check.close();
   } finally {
-    fs.rmSync(base, { recursive: true, force: true });
+    cleanTempDirectory(base);
+  }
+});
+
+test('production startup initializes a missing database inside the existing DATA_DIR', async () => {
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'colector-volume-init-'));
+  const dataDir = path.join(base, 'mounted-data');
+  fs.mkdirSync(dataDir);
+  const databasePath = path.join(dataDir, 'colector.db');
+  const port = await availablePort();
+  const child = spawn(process.execPath, [path.join(PROJECT_ROOT, 'scripts', 'start.js')], {
+    cwd: PROJECT_ROOT,
+    env: {
+      ...process.env,
+      NODE_ENV: 'production',
+      DATA_DIR: dataDir,
+      BACKUP_DIR: '',
+      BACKUP_AUTOMATION_ENABLED: '1',
+      PORT: String(port)
+    },
+    stdio: 'ignore'
+  });
+  const exited = new Promise((resolve) => child.once('exit', resolve));
+  try {
+    let status;
+    for (let attempt = 0; attempt < 50; attempt += 1) {
+      if (child.exitCode !== null) break;
+      try {
+        status = await getStatus(port);
+        break;
+      } catch (_) {
+        await sleep(100);
+      }
+    }
+    assert.equal(status, 200);
+    assert.ok(fs.statSync(databasePath).isFile());
+    const db = new DatabaseSync(databasePath, { readOnly: true });
+    try {
+      const tables = db.prepare(
+        "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name"
+      ).all().map((row) => row.name);
+      assert.deepEqual(tables, [...CORE_TABLES, 'password_reset_tokens'].sort());
+    } finally {
+      db.close();
+    }
+  } finally {
+    assert.ok(await stopChild(child, exited), 'server wrapper should stop before its temporary database is removed');
+    cleanTempDirectory(base);
+  }
+});
+
+test('production startup preserves existing user and CEG data at the shared database path', async () => {
+  const project = makeTempProject();
+  const port = await availablePort();
+  const resolvedPaths = resolvePaths(project.env, PROJECT_ROOT);
+  const child = spawn(process.execPath, [path.join(PROJECT_ROOT, 'scripts', 'start.js')], {
+    cwd: PROJECT_ROOT,
+    env: {
+      ...process.env,
+      NODE_ENV: 'production',
+      DATA_DIR: project.dataDir,
+      PORT: String(port)
+    },
+    stdio: 'ignore'
+  });
+  const exited = new Promise((resolve) => child.once('exit', resolve));
+  try {
+    assert.equal(resolvedPaths.databasePath, project.databasePath);
+    let status;
+    for (let attempt = 0; attempt < 50; attempt += 1) {
+      if (child.exitCode !== null) break;
+      try {
+        status = await getStatus(port);
+        break;
+      } catch (_) {
+        await sleep(100);
+      }
+    }
+    assert.equal(status, 200);
+    const db = new DatabaseSync(project.databasePath, { readOnly: true });
+    try {
+      assert.equal(db.prepare('SELECT email FROM users WHERE id = 1').get().email, 'person@example.test');
+      assert.equal(db.prepare('SELECT data FROM cegs WHERE user_id = 1 AND id = ?').get('ceg-1').data, '{"name":"test"}');
+    } finally {
+      db.close();
+    }
+  } finally {
+    assert.ok(await stopChild(child, exited), 'server wrapper should stop before its temporary database is removed');
+    cleanTemp(project);
   }
 });
 
@@ -355,9 +471,8 @@ test('npm start serves the app with an isolated database and shuts down through 
     }
     assert.equal(status, 200);
   } finally {
-    if (child.exitCode === null) child.kill('SIGTERM');
-    await Promise.race([exited, sleep(5000)]);
-    fs.rmSync(base, { recursive: true, force: true });
+    assert.ok(await stopChild(child, exited), 'server wrapper should stop before its temporary database is removed');
+    cleanTempDirectory(base);
   }
 });
 
