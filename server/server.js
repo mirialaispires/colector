@@ -1,20 +1,41 @@
-/* colector — servidor (Node 22.5+, sem dependências): contas, sessões, banco SQLite e arquivos do site.
+/* colector — servidor Node.js: contas, sessões, banco SQLite e arquivos do site.
    Rodar:  node server/server.js      (PORT=3000, DATA_DIR=./data)                                      */
 'use strict';
 const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
+const { spawn } = require('node:child_process');
 const { DatabaseSync } = require('node:sqlite');
+const nodemailer = require('nodemailer');
 
 const ROOT = path.resolve(__dirname, '..');
 const PORT = Number(process.env.PORT) || 3000;
 const DATA_DIR = path.resolve(process.env.DATA_DIR || path.join(ROOT, 'data'));
+const DB_PATH = path.join(DATA_DIR, 'colector.db');
 const SESSION_DAYS = 30;
 const MAX_BODY = 25 * 1024 * 1024; // photocards guardam a foto dentro do JSON
+const PASSWORD_RESET_MS = 30 * 60 * 1000;
+const PRODUCTION = process.env.NODE_ENV === 'production' || Boolean(process.env.RAILWAY_ENVIRONMENT);
 
+if (PRODUCTION && process.env.ALLOW_EMPTY_DATABASE !== '1' && !fs.existsSync(DB_PATH)) {
+  throw new Error('Production database file is missing; refusing to initialize a new database.');
+}
+if (process.env.BACKUP_AUTOMATION_ENABLED === '1' && process.env.COLECTOR_BACKUP_STARTUP_VERIFIED !== '1') {
+  throw new Error('Backup automation requires the npm start pre-start backup to succeed.');
+}
 fs.mkdirSync(DATA_DIR, { recursive: true });
-const db = new DatabaseSync(path.join(DATA_DIR, 'colector.db'));
+const db = new DatabaseSync(DB_PATH);
+if (PRODUCTION && process.env.ALLOW_EMPTY_DATABASE !== '1') {
+  const requiredTables = ['users', 'sessions', 'user_meta', 'idols', 'cards', 'cegs'];
+  const existingTables = db.prepare(
+    "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'"
+  ).all().map((row) => row.name);
+  if (requiredTables.some((table) => !existingTables.includes(table))) {
+    db.close();
+    throw new Error('Production database is missing core Collector tables; refusing to initialize an empty or different database.');
+  }
+}
 db.exec(`
   PRAGMA journal_mode = WAL;
   PRAGMA foreign_keys = ON;
@@ -49,7 +70,16 @@ db.exec(`
     id TEXT NOT NULL, data TEXT NOT NULL,
     PRIMARY KEY (user_id, id)
   );
+  CREATE TABLE IF NOT EXISTS password_reset_tokens (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    token_hash TEXT NOT NULL UNIQUE,
+    expires_at INTEGER NOT NULL,
+    created_at INTEGER NOT NULL
+  );
   CREATE INDEX IF NOT EXISTS idx_sessions_exp ON sessions(expires_at);
+  CREATE INDEX IF NOT EXISTS idx_password_reset_user ON password_reset_tokens(user_id, id);
+  CREATE INDEX IF NOT EXISTS idx_password_reset_exp ON password_reset_tokens(expires_at);
 `);
 const TABLES = ['idols', 'cards', 'cegs'];
 
@@ -92,11 +122,11 @@ function cookie(req, token, maxAgeSec) {
 
 /* Limite simples de tentativas de login (em memória) */
 const attempts = new Map();
-function tooMany(key) {
+function tooMany(key, limit) {
   const now = Date.now();
   const a = (attempts.get(key) || []).filter((t) => now - t < 15 * 60000);
   attempts.set(key, a);
-  return a.length >= 10;
+  return a.length >= (limit || 10);
 }
 const noteAttempt = (key) => attempts.set(key, [...(attempts.get(key) || []), Date.now()]);
 setInterval(() => {
@@ -181,8 +211,131 @@ function creds(body) {
   return { email, password };
 }
 
+function recoveryMailConfig() {
+  const host = process.env.SMTP_HOST;
+  const port = Number(process.env.SMTP_PORT);
+  const user = process.env.SMTP_USER;
+  const pass = process.env.SMTP_PASS;
+  const from = process.env.SMTP_FROM;
+  const baseUrl = process.env.APP_BASE_URL;
+  if (!host || !Number.isInteger(port) || port < 1 || port > 65535 || !user || !pass || !from || !baseUrl) return null;
+
+  let url;
+  try { url = new URL(baseUrl); } catch (_) { return null; }
+  if ((url.protocol !== 'https:' && !(url.protocol === 'http:' && ['localhost', '127.0.0.1'].includes(url.hostname))) ||
+      url.username || url.password || url.search || url.hash) return null;
+
+  return {
+    transport: nodemailer.createTransport({
+      host, port, secure: port === 465,
+      requireTLS: port !== 465 && !['localhost', '127.0.0.1', '::1'].includes(host.toLowerCase()),
+      auth: { user, pass }
+    }),
+    from,
+    baseUrl: url.toString().replace(/\/$/, '')
+  };
+}
+
+async function requestPasswordReset(req, res, email) {
+  const ipKey = 'password-reset-ip:' + (req.socket.remoteAddress || 'unknown');
+  const emailKey = 'password-reset-email:' + sha(email);
+  if (tooMany(ipKey, 10) || tooMany(emailKey, 3)) {
+    noteAttempt(ipKey);
+    noteAttempt(emailKey);
+    return send(res, 429, { error: 'Muitas solicitações. Aguarde alguns minutos e tente novamente.' });
+  }
+  noteAttempt(ipKey);
+  noteAttempt(emailKey);
+
+  const mail = recoveryMailConfig();
+  if (!mail) return send(res, 503, { error: 'A recuperação de senha está temporariamente indisponível.' });
+  if (!EMAIL.test(email) || email.length > 120) {
+    return send(res, 202, { message: 'Se houver uma conta com esse e-mail, enviaremos um link de recuperação.' });
+  }
+
+  const account = db.prepare('SELECT id FROM users WHERE email = ?').get(email);
+  if (!account) {
+    return send(res, 202, { message: 'Se houver uma conta com esse e-mail, enviaremos um link de recuperação.' });
+  }
+
+  const token = crypto.randomBytes(32).toString('base64url');
+  const tokenHash = sha(token);
+  const now = Date.now();
+  db.prepare('DELETE FROM password_reset_tokens WHERE user_id = ? AND expires_at <= ?').run(account.id, now);
+  const result = db.prepare(
+    'INSERT INTO password_reset_tokens (user_id, token_hash, expires_at, created_at) VALUES (?, ?, ?, ?)'
+  ).run(account.id, tokenHash, now + PASSWORD_RESET_MS, now);
+  const resetUrl = mail.baseUrl + '/#/reset-password/' + token;
+
+  try {
+    await mail.transport.sendMail({
+      from: mail.from,
+      to: email,
+      subject: 'Redefinição de senha do Colector',
+      text: 'Recebemos uma solicitação para redefinir sua senha. Use este link em até 30 minutos:\n\n' +
+        resetUrl + '\n\nSe você não solicitou a redefinição, ignore esta mensagem.',
+      html: '<p>Recebemos uma solicitação para redefinir sua senha.</p><p><a href="' + resetUrl +
+        '">Redefinir senha</a></p><p>O link expira em 30 minutos. Se você não solicitou a redefinição, ignore esta mensagem.</p>'
+    });
+  } catch (error) {
+    db.prepare('DELETE FROM password_reset_tokens WHERE id = ?').run(result.lastInsertRowid);
+    const code = error && /^[A-Z0-9_]{1,40}$/.test(error.code || '') ? error.code : 'SMTP_ERROR';
+    console.error('Falha ao enviar e-mail de recuperação de senha (' + code + ').');
+  }
+  db.prepare('DELETE FROM password_reset_tokens WHERE user_id = ? AND id < ?').run(account.id, result.lastInsertRowid);
+
+  return send(res, 202, { message: 'Se houver uma conta com esse e-mail, enviaremos um link de recuperação.' });
+}
+
+function completePasswordReset(req, res, token, password) {
+  const ipKey = 'password-reset-complete:' + (req.socket.remoteAddress || 'unknown');
+  if (tooMany(ipKey, 10)) {
+    noteAttempt(ipKey);
+    return send(res, 429, { error: 'Muitas tentativas. Aguarde alguns minutos e tente novamente.' });
+  }
+  noteAttempt(ipKey);
+
+  if (password.length < 8 || password.length > 200) {
+    return send(res, 400, { error: 'A senha precisa ter pelo menos 8 caracteres.' });
+  }
+  if (!/^[A-Za-z0-9_-]{43}$/.test(token)) {
+    return send(res, 400, { error: 'O link de recuperação é inválido ou expirou.' });
+  }
+
+  const tokenHash = sha(token);
+  const now = Date.now();
+  const pending = db.prepare(
+    'SELECT user_id FROM password_reset_tokens WHERE token_hash = ? AND expires_at > ?'
+  ).get(tokenHash, now);
+  if (!pending) return send(res, 400, { error: 'O link de recuperação é inválido ou expirou.' });
+
+  const passHash = hashPassword(password);
+  const valid = inTx(() => {
+    const current = db.prepare(
+      'SELECT user_id FROM password_reset_tokens WHERE token_hash = ? AND expires_at > ?'
+    ).get(tokenHash, Date.now());
+    if (!current) return false;
+    db.prepare('UPDATE users SET pass_hash = ? WHERE id = ?').run(passHash, current.user_id);
+    db.prepare('DELETE FROM password_reset_tokens WHERE user_id = ?').run(current.user_id);
+    db.prepare('DELETE FROM sessions WHERE user_id = ?').run(current.user_id);
+    return true;
+  });
+  if (!valid) return send(res, 400, { error: 'O link de recuperação é inválido ou expirou.' });
+  return send(res, 200, { message: 'Senha atualizada. Você já pode entrar.' });
+}
+
 async function api(req, res, url) {
   const route = req.method + ' ' + url.pathname;
+
+  if (route === 'POST /api/password-reset/request') {
+    const { email } = creds(await readJson(req));
+    return requestPasswordReset(req, res, email);
+  }
+
+  if (route === 'POST /api/password-reset/complete') {
+    const body = await readJson(req);
+    return completePasswordReset(req, res, String(body.token || ''), String(body.password || ''));
+  }
 
   if (route === 'GET /api/me') {
     const u = sessionUser(req);
@@ -276,6 +429,36 @@ const server = http.createServer(async (req, res) => {
 });
 
 if (require.main === module) {
-  server.listen(PORT, () => console.log('colector em http://localhost:' + PORT + '  (dados em ' + DATA_DIR + ')'));
+  server.listen(PORT, () => {
+    console.log('colector em http://localhost:' + PORT + '  (dados em ' + DATA_DIR + ')');
+    if (process.env.BACKUP_AUTOMATION_ENABLED === '1' && process.env.COLECTOR_BACKUP_STARTUP_VERIFIED === '1') {
+      scheduleDailyBackup();
+    }
+  });
 }
+
+function scheduleDailyBackup() {
+  const now = new Date();
+  const next = new Date(now);
+  next.setUTCHours(2, 0, 0, 0);
+  if (next <= now) next.setUTCDate(next.getUTCDate() + 1);
+  const timer = setTimeout(() => {
+    const child = spawn(process.execPath, [path.join(ROOT, 'scripts', 'backup.js'), 'create'], {
+      cwd: ROOT,
+      env: process.env,
+      stdio: 'inherit'
+    });
+    child.once('error', (error) => {
+      console.error('Scheduled backup could not start: ' + error.name);
+      scheduleDailyBackup();
+    });
+    child.once('exit', (code) => {
+      if (code === 0) return scheduleDailyBackup();
+      console.error('Scheduled backup failed; local snapshots, if created, were retained. Retrying at the next daily run.');
+      scheduleDailyBackup();
+    });
+  }, Math.max(1000, next.getTime() - now.getTime()));
+  timer.unref();
+}
+
 module.exports = { server, db, hashPassword };

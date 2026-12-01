@@ -45,6 +45,8 @@
     me: () => request('GET', 'me').catch((e) => { if (e.status === 401) return null; throw e; }),
     register: (email, password) => request('POST', 'register', { email, password }),
     login: (email, password) => request('POST', 'login', { email, password }),
+    requestPasswordReset: (email) => request('POST', 'password-reset/request', { email }),
+    completePasswordReset: (token, password) => request('POST', 'password-reset/complete', { token, password }),
     logout: () => request('POST', 'logout', {}),
     getState: () => request('GET', 'state'),
     getRev: () => request('GET', 'rev'),

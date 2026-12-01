@@ -22,6 +22,14 @@ pnpm-debug.log*
 *.db
 *.db-wal
 *.db-shm
+*.db-journal
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+*.sqlite-journal
+/backups/
+colector-source-*.zip
+colector-*.manifest.json
 
 # Operating system files
 .DS_Store

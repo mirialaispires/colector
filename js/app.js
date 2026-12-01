@@ -89,17 +89,36 @@
 
   async function boot() {
     try {
+      let shellReady = false;
+      const showPasswordReset = () => {
+        if (!location.hash.startsWith('#/reset-password')) return false;
+        const token = location.hash.slice('#/reset-password/'.length).split('/')[0] || '';
+        PDC.auth.reset(token);
+        return true;
+      };
+      window.addEventListener('hashchange', () => {
+        if (!shellReady) showPasswordReset();
+      });
+      if (showPasswordReset()) return;
       await PDC.api.detect();
+      if (showPasswordReset()) return;
       let user = null;
       if (PDC.api.mode === 'remote') {
         user = await PDC.api.me();
+        if (showPasswordReset()) return;
         if (!user) user = await PDC.auth.show();
       }
       await Store.load();
+      if (showPasswordReset()) return;
       buildShell();
+      shellReady = true;
       paintUser(user && user.email);
       Store.on(() => render(true));
-      window.addEventListener('hashchange', () => { render(false); mainEl.focus({ preventScroll: true }); });
+      window.addEventListener('hashchange', () => {
+        if (showPasswordReset()) return;
+        render(false);
+        mainEl.focus({ preventScroll: true });
+      });
       render(false);
       if (user) {
         /* Traz mudanças feitas em outro dispositivo ao voltar para a aba e de tempos em tempos */

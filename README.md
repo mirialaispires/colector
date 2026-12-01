@@ -12,28 +12,32 @@ Organizador pessoal de photocards de K-pop e de compras por CEG. Front-end em HT
 ## Tecnologias
 
 - HTML, CSS e JavaScript sem framework no front-end.
-- Node.js 22.5 ou superior e módulos nativos no servidor.
+- Node.js 22.5 ou superior no servidor.
 - SQLite (`node:sqlite`) para contas, sessões e dados sincronizados.
+- Nodemailer para recuperação de senha; AWS SDK para armazenamento S3-compatível de backups.
 
 ## Instalação e execução
 
-É necessário ter Node.js 22.5 ou superior instalado. O projeto não possui dependências npm externas; não é necessário executar `npm install`.
+É necessário ter Node.js 22.5 ou superior instalado para executar o Collector. Os comandos de backup exigem Node.js 22.12 ou superior para abrir o SQLite somente para leitura.
 
 ```
-npm start            # ou: node server/server.js   (precisa de Node 22.5 ou mais novo)
+npm install
+npm start
 ```
 
 Abra http://localhost:3000. Para usar sem servidor, abra `index.html`; nesse modo, os dados ficam apenas no navegador e não são sincronizados.
 
 ### Configuração
 
-O servidor não precisa de chaves de API ou outros segredos. As opções abaixo são variáveis de ambiente opcionais:
+O Collector funciona sem credenciais externas. As opções abaixo são variáveis de ambiente opcionais:
 
 | Variável | Padrão | Descrição |
 |---|---|---|
 | `PORT` | `3000` | Porta HTTP do servidor. |
 | `DATA_DIR` | `./data` | Pasta do banco SQLite. Em hospedagem, configure-a para um volume persistente. |
 | `COOKIE_SECURE` | automático | Defina `1` para exigir cookies HTTPS; também é ativado automaticamente quando o proxy informa HTTPS. |
+| `NODE_ENV` | — | Use `production` na hospedagem; o servidor recusa inicializar um banco ausente ou sem as tabelas centrais. |
+| `ALLOW_EMPTY_DATABASE` | `0` | Opt-in temporário (`1`) apenas para inicializar intencionalmente uma instalação nova. Remova depois. |
 
 Em PowerShell, por exemplo: `$env:PORT=3000; npm start`. Em macOS/Linux: `PORT=3000 npm start`. Em produção, use HTTPS e não publique nem versione o banco de dados ou arquivos de ambiente.
 
@@ -41,12 +45,59 @@ Em PowerShell, por exemplo: `$env:PORT=3000; npm start`. Em macOS/Linux: `PORT=3
 
 Cada pessoa cria uma conta (e-mail + senha). Wishlist, photocards (com acessório) e compras ficam no banco do servidor, ligados à conta, e aparecem em qualquer dispositivo em que ela entrar.
 
-- **Banco:** `data/colector.db` (SQLite). Tabelas: `users`, `sessions`, `user_meta`, `idols`, `cards`, `cegs`, todas separadas por usuário. Faça backup copiando essa pasta (`colector.db`, `-wal`, `-shm`) com o servidor parado.
+- **Banco:** `data/colector.db` (SQLite). Tabelas: `users`, `sessions`, `user_meta`, `idols`, `cards`, `cegs`, todas separadas por usuário. Use o comando de backup consistente abaixo; não copie o arquivo SQLite ativo nem seus arquivos WAL/SHM manualmente.
 - **Segurança:** senhas só com hash (scrypt + sal); sessão por cookie HttpOnly/SameSite (30 dias), guardada só como hash; limite de tentativas de login; verificação de origem nas gravações; pasta `server/` e `data/` nunca são servidas.
+- **Recuperação de senha:** tokens aleatórios de uso único, armazenados como hash e válidos por 30 minutos. A tabela `password_reset_tokens` é criada de forma aditiva (`CREATE TABLE IF NOT EXISTS`); a redefinição mantém scrypt e encerra as sessões da conta.
+- **E-mail:** configure `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM` e `APP_BASE_URL` nas variáveis de ambiente da hospedagem, usando os dados SMTP fornecidos pelo serviço de e-mail. `APP_BASE_URL` deve ser a URL HTTPS pública do site (HTTP só é aceito para localhost). A porta 465 usa TLS direto; outras portas exigem STARTTLS, exceto SMTP em loopback local. Sem essas variáveis, o servidor inicia normalmente, mas a recuperação fica indisponível.
 - **Sincronização:** o site envia só o que mudou (alterações e remoções) e busca novidades ao voltar para a aba e a cada 30 s. Edições em itens diferentes feitas ao mesmo tempo em dois aparelhos se juntam; se o mesmo item for editado nos dois, vale a última gravação.
 - **Hospedagem:** qualquer serviço que rode Node 22.5+ com disco persistente (Render, Railway, Fly.io, VPS). Aponte o disco/volume para `DATA_DIR`. Use HTTPS.
 - **Sem servidor:** se `index.html` for aberto direto ou publicado como site estático, o app funciona em modo local (dados só naquele navegador, como antes). Na primeira conta criada num servidor, ele oferece copiar esses dados locais para a conta.
-- Não há recuperação de senha por e-mail nem exclusão de conta pela interface (precisaria de envio de e-mail).
+- A recuperação de senha depende da configuração SMTP descrita acima; não há exclusão de conta pela interface.
+
+## Backups e restauração
+
+O backup é **manual e a automação vem desativada**. Nenhum backup de produção foi criado ou configurado por este repositório. O recurso só se torna automático depois de a hospedagem, o volume persistente, as variáveis S3 e `BACKUP_AUTOMATION_ENABLED=1` serem configurados e testados.
+
+`npm run backup -- create` cria, em `BACKUP_DIR`, um snapshot SQLite consistente usando `VACUUM INTO`, valida `integrity_check`, chaves estrangeiras e tabelas centrais, e cria também um ZIP do código. O ZIP exclui `.env` (mas permite `.env.example`), dados, bancos, `node_modules`, `.git`, backups e logs. Arquivos locais recebem permissões restritas em sistemas POSIX. Se o upload S3 falhar, os snapshots locais permanecem intactos e o comando retorna falha. Depois do upload, cada objeto é verificado por tamanho, metadado SHA-256 e leitura de volta com novo cálculo SHA-256.
+
+| Variável | Obrigatória para | Descrição |
+|---|---|---|
+| `BACKUP_DIR` | Backup | Diretório persistente para arquivos locais. Deve ficar fora do diretório do código publicado. |
+| `BACKUP_S3_BUCKET` | Cópia externa | Bucket existente; não é criado pelo programa. |
+| `BACKUP_S3_REGION` | Cópia externa | Região exigida pelo provedor S3-compatível. |
+| `BACKUP_S3_ENDPOINT` | Opcional | Endpoint HTTPS do provedor; HTTP só é aceito para localhost em testes. |
+| `BACKUP_S3_ACCESS_KEY_ID` | Opcional | Chave de acesso. Defina junto com `BACKUP_S3_SECRET_ACCESS_KEY`, ou use uma role/credencial do ambiente. |
+| `BACKUP_S3_SECRET_ACCESS_KEY` | Opcional | Segredo da chave; nunca coloque em arquivos versionados ou logs. |
+| `BACKUP_S3_SESSION_TOKEN` | Opcional | Token temporário, usado somente junto às duas variáveis de chave. |
+| `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_SESSION_TOKEN` | Alternativa opcional | Variáveis padrão lidas pela cadeia de credenciais do AWS SDK se as variáveis `BACKUP_S3_*` de chave não forem definidas. Uma role do ambiente também pode ser usada. |
+| `BACKUP_S3_PREFIX` | Opcional | Prefixo de objetos; padrão `colector`. |
+| `BACKUP_S3_FORCE_PATH_STYLE` | Opcional | `1`/`true` para provedores que exigem URLs path-style; por padrão é ativado quando há endpoint customizado. |
+| `BACKUP_AUTOMATION_ENABLED` | Opcional | Padrão `0`. Só use `1` depois de validar manualmente volume, destino externo e scheduler. |
+
+Comandos:
+
+```
+npm run backup -- create
+npm run backup -- list
+npm run backup -- list --remote
+npm run backup -- verify colector-<id>.sqlite
+npm run backup -- restore colector-<id>.sqlite --to <novo-arquivo-de-staging> --confirm
+npm run backup -- restore --s3-key colector/<id>/colector-<id>.sqlite --to <novo-arquivo-de-staging> --confirm
+```
+
+`create` mantém todas as cópias e não executa limpeza automática. Sem variáveis S3, o snapshot local ainda é produzido, mas a execução termina com código diferente de zero e informa que a cópia offsite está incompleta. `restore` exige `--confirm`, destino novo e diretório pai existente; valida o banco antes de publicar o arquivo de staging, recusa destino dentro de `DATA_DIR` ou do código e nunca sobrescreve o banco ativo. A promoção de staging para produção é deliberadamente manual: primeiro confirme contas e coleções em ambiente isolado, faça um backup do banco atual, pare o serviço, confirme o caminho do volume e só então execute uma troca aprovada pelo administrador. O procedimento automatizado não troca nem apaga o banco original.
+
+### Ativação segura no Railway
+
+1. Confirme no painel Railway qual volume persistente está realmente anexado ao serviço e qual é seu ponto de montagem. Configure `DATA_DIR` para esse caminho. Não presuma que o diretório do código é persistente.
+2. Configure `BACKUP_DIR` em uma pasta do volume persistente, fora do diretório de deploy (por exemplo, uma subpasta dedicada do ponto de montagem). Confirme espaço livre e permissões.
+3. Crie o bucket S3-compatível fora do Railway. Configure criptografia em repouso, controle de acesso restrito, versionamento se disponível e política de retenção que mantenha pelo menos 30 cópias diárias. A aplicação não apaga objetos. Conceda somente permissões necessárias de listar, gravar e ler; não conceda exclusão.
+4. Cadastre as variáveis acima diretamente no painel da hospedagem. Não as inclua no Git, em `.env` publicado ou no frontend.
+5. Com `BACKUP_AUTOMATION_ENABLED=0`, execute um backup manual no mesmo contexto do serviço que tem acesso ao volume. Verifique a cópia local e a cópia S3; restaure uma cópia para um caminho temporário fora de `DATA_DIR` e valide-a sem apontar o serviço para ela.
+6. Configure o comando de inicialização do serviço para `npm start`. Só então defina `BACKUP_AUTOMATION_ENABLED=1`. Cada inicialização fará backup local e externo antes de iniciar o servidor; se o backup ou a verificação remota falhar, o processo novo não inicia. O agendamento diário roda às 02:00 UTC; em caso de falha, preserva a cópia local e tenta novamente no próximo horário diário.
+7. Mantenha uma única réplica do serviço com SQLite. Confirme no painel que o volume e o bucket são persistentes e faça uma restauração isolada de teste antes de considerar a automação operacional.
+
+O backup diário é executado pelo processo do servidor; portanto, depende de a instância estar ativa e de o volume persistente e o bucket estarem acessíveis. Os arquivos não são removidos automaticamente, logo é necessário monitorar o espaço do volume e a política de retenção do bucket. Alterações estruturais futuras devem manter o backup pré-inicialização; migrations destrutivas exigem autorização explícita e não devem ser executadas automaticamente no startup. O banco e o código têm ciclos separados: o ZIP do código não contém o SQLite nem arquivos de ambiente.
 
 ## Estrutura
 
@@ -116,7 +167,7 @@ Os dados de exemplo (marcados como "exemplo") são criados na primeira abertura 
 
 ## Escopo e limitações
 
-- Não há recuperação de senha por e-mail nem exclusão de conta pela interface.
+- Não há exclusão de conta pela interface.
 - Os níveis de prioridade são Alta, Média e Baixa; os valores de compras são exibidos em reais (R$).
 - Pastas de idols podem ser criadas, renomeadas e excluídas. Excluir uma pasta também remove os photocards dela, após confirmação.
 - A wishlist inclui filtros por categoria, aquisição e prioridade.
