@@ -1,6 +1,27 @@
 # Colector
 
-Organizador pessoal de photocards de K-pop e de compras por CEG. Front-end em HTML, CSS e JavaScript puro, com um servidor Node (sem dependências) que guarda contas e dados em SQLite.
+![Colector · Coleções e compras coletivas](docs/capa.png)
+
+O Colector organiza photocards de K-pop, listas de desejos e compras coletivas (CEGs). A aplicação permite começar com dados locais e usar uma conta quando for necessário sincronizar entre dispositivos.
+
+**Stack:** HTML, CSS, JavaScript, Node.js e SQLite. Usa Nodemailer na recuperação de senha e o AWS SDK numa opção de backup compatível com S3.
+
+**Para explorar o código:** [API e sessões](server/server.js) · [Cliente e sincronização](js/api.js) · [Testes de backup](test/backup.test.js)
+
+## Início rápido
+
+    npm ci
+    npm start
+
+Abra <http://localhost:3000>. Use Node.js 22.5 ou superior para rodar a aplicação. As rotinas de backup exigem Node.js 22.12 ou superior. Use npm test para executar a suíte do projeto.
+
+## Decisões técnicas
+
+A interface em JavaScript usa armazenamento local no modo sem servidor e conversa com o backend HTTP quando existe uma conta. O SQLite separa os dados por usuário. O backup valida a integridade da cópia, e a restauração cria um arquivo em um destino separado do banco ativo.
+
+## Próxima melhoria
+
+Documentar o fluxo de restauração com um exemplo totalmente local e registrar capturas usando apenas dados de exemplo e imagens com autorização de uso.
 
 ## Funcionalidades
 
@@ -171,3 +192,7 @@ Os dados de exemplo (marcados como "exemplo") são criados na primeira abertura 
 - Os níveis de prioridade são Alta, Média e Baixa; os valores de compras são exibidos em reais (R$).
 - Pastas de idols podem ser criadas, renomeadas e excluídas. Excluir uma pasta também remove os photocards dela, após confirmação.
 - A wishlist inclui filtros por categoria, aquisição e prioridade.
+
+## Licença
+
+O repositório ainda não contém um arquivo de licença. Os direitos sobre imagens, marcas e outros materiais de terceiros pertencem aos respectivos titulares.
