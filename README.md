@@ -4,9 +4,11 @@
 
 Aplicação web para colecionadores de K-pop. Reúne wishlists por idol, progresso de aquisição e acompanhamento de compras coletivas (CEGs) — da primeira parcela à entrega.
 
+[![Testes automatizados](https://github.com/mirialaispires/colector/actions/workflows/tests.yml/badge.svg)](https://github.com/mirialaispires/colector/actions/workflows/tests.yml)
+
 **JavaScript · Node.js · SQLite · REST API · IndexedDB**
 
-[Experimentar localmente](#experimentar-localmente) · [Arquitetura e decisões](#arquitetura-e-decisoes) · [Guia técnico completo](docs/guia-tecnico.md) · [Testes](#qualidade-e-testes)
+[Case de produto](docs/case-de-produto.md) · [Experimentar localmente](#experimentar-localmente) · [Arquitetura e decisões](#arquitetura-e-decisoes) · [Guia técnico completo](docs/guia-tecnico.md) · [Testes](#qualidade-e-testes)
 
 ![Tela inicial do Colector com progresso da wishlist, pastas de idols e compras de exemplo](docs/screenshots/inicio.png)
 
@@ -89,13 +91,15 @@ npm test
 
 A [suíte de testes](test/backup.test.js) cobre integridade e restauração de bancos, preservação de dados, inicialização em volume persistente e falhas de cópia externa em ambiente controlado.
 
-[GitHub Actions](https://github.com/mirialaispires/colector/actions)
+[Histórico de testes no GitHub Actions](https://github.com/mirialaispires/colector/actions/workflows/tests.yml) · [Execução verificada](https://github.com/mirialaispires/colector/actions/runs/52649429154)
 
 ## Limitações e próximos passos
 
 - Recuperação de senha exige uma configuração SMTP válida; a interface ainda não permite exclusão de conta.
 - Cópia externa e automação de backup exigem configuração e teste no ambiente de hospedagem. Não são apresentadas como já habilitadas em produção.
 - Próxima evolução: documentar uma restauração de ponta a ponta com ambiente isolado.
+
+Para acompanhar o problema, o fluxo central e as decisões de engenharia, leia o **[case de produto](docs/case-de-produto.md)**.
 
 Para instalação, variáveis de ambiente, arquitetura detalhada, operações de backup, rotas e organização dos arquivos, consulte o **[guia técnico completo](docs/guia-tecnico.md)**.
 
